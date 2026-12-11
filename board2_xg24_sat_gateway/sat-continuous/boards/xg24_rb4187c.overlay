@@ -1,0 +1,33 @@
+﻿#include <zephyr/dt-bindings/pinctrl/silabs/xg24-pinctrl.h>
+
+&pinctrl {
+eusart1_gw_default: eusart1_gw_default {
+group0 {
+pins = <EUSART1_TX_PA6>;
+drive-push-pull;
+output-high;
+};
+
+group1 {
+/* EXP13 (PA7) = Board 2 RX (receives Board 1 EXP9 / PB00 TX) */
+pins = <EUSART1_RX_PA7>;
+input-enable;
+silabs,input-filter;
+};
+};
+};
+
+&eusart1 {
+compatible = "silabs,eusart-uart";
+status = "okay";
+current-speed = <115200>;
+pinctrl-0 = <&eusart1_gw_default>;
+pinctrl-names = "default";
+/delete-property/ cs-gpios;
+};
+
+/ {
+chosen {
+zephyr,gw-uart = &eusart1;
+};
+};

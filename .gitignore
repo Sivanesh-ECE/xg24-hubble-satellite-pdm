@@ -1,0 +1,27 @@
+﻿# Build outputs
+build/
+GNU ARM*/
+Debug/
+Release/
+*.o
+*.d
+*.elf
+*.axf
+*.hex
+*.bin
+*.s37
+*.map
+
+# Secrets & runtime state
+.env
+.hubble_poller_state.json
+*.pem
+*.key
+.config
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+local-device.conf
