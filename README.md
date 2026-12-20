@@ -61,6 +61,8 @@ A cloud poller and web dashboard then decode the frames and present machine heal
 
 ## 2. System Architecture & Data Flow
 
+![Direct-to-Satellite Edge AI Predictive Maintenance Architecture](assets/direct-to-satellite-architecture.webp)
+
 ```
  ┌────────────────────────────────────────────────────────────────────────────────┐
  │                       REMOTE / OFF-GRID SITE (no cellular / Wi-Fi)             │
@@ -448,4 +450,5 @@ SOFTWARE.
 - **Silicon Labs** for the EFR32MG24 platform, Simplicity Studio/SDK, MVP, and AI/ML tooling
 - **Hubble Network** for the direct-to-satellite connectivity SDK and cloud API
 - The **Zephyr Project** and **TensorFlow Lite for Microcontrollers** communities
+
 
