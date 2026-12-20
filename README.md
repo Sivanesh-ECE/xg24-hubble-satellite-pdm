@@ -61,68 +61,82 @@ A cloud poller and web dashboard then decode the frames and present machine heal
 
 ## 2. System Architecture & Data Flow
 
+### Complete System Architecture
+
 ![Direct-to-Satellite Edge AI Predictive Maintenance Architecture](assets/direct-to-satellite-architecture.webp)
 
-```
- ┌────────────────────────────────────────────────────────────────────────────────┐
- │                       REMOTE / OFF-GRID SITE (no cellular / Wi-Fi)             │
- │                                                                                │
- │   ┌──────────────┐                                                             │
- │   │ Rotating     │   vibration    ┌─────────────────────────────────────────┐  │
- │   │ machinery    │ ─────────────► │  BOARD 1: Edge AI Sensor Node           │  │
- │   │ (motor/pump/ │   acoustics    │  xG24 Dev Kit (BRD2601B, EFR32MG24)     │  │
- │   │  fan)        │   temperature  │                                         │  │
- │   └──────────────┘                │  6-axis IMU ──(500 Hz)──┐               │  │
- │                                   │  I2S MEMS mic ─(16 kHz)─┼─► 14-feature  │  │
- │                                   │  Temperature ───────────┘   extraction  │  │
- │                                   │                                │        │  │
- │                                   │   5 s ambient calibration      ▼        │  │
- │                                   │   idle / spin-up guards   TFLM autoenc. │  │
- │                                   │   thermal ceilings        (MVP-accel.)  │  │
- │                                   │   persistence filter           │        │  │
- │                                   │                                ▼        │  │
- │                                   │                   pdm_alert_9b_t (9 B)  │  │
- │                                   └───────────────────────────────┬─────────┘  │
- │                                                                   │            │
- │                         12-byte framed UART (115200 8N1)          │            │
- │                         sync header + XOR checksum, DWT timing    ▼            │
- │                                   ┌─────────────────────────────────────────┐  │
- │                                   │  BOARD 2: Satellite Transmitter Gateway │  │
- │                                   │  Wireless Pro Kit (BRD4002A) +          │  │
- │                                   │  BRD4187C radio board (+20 dBm)         │  │
- │                                   │                                         │  │
- │                                   │  Zephyr RTOS + Hubble Network Device SDK│  │
- │                                   │  IRQ-driven UART RX                     │  │
- │                                   │  256-bit encryption (Device Uptime mode)│  │
- │                                   │  Adaptive interval: 20 s nominal /      │  │
- │                                   │                     10 s on active fault│  │
- │                                   └───────────────────────────┬─────────────┘  │
- └───────────────────────────────────────────────────────────────┼────────────────┘
-                                                                 │  BLE-band RF uplink
-                                                                 ▼
-                                                    ┌──────────────────────────┐
-                                                    │   LEO satellite network  │
-                                                    │   (Hubble Network)       │
-                                                    └────────────┬─────────────┘
-                                                                 │ downlink
-                                                                 ▼
-                                                    ┌──────────────────────────┐
-                                                    │    Hubble Cloud / API    │
-                                                    └────────────┬─────────────┘
-                                                                 │ HTTPS (REST)
-                                                                 ▼
-                 ┌──────────────────────────────────────────────────────────────┐
-                 │  cloud_dashboard/                                            │
-                 │   poll_hubble_9b.py    → polls API, decodes 9-byte frames    │
-                 │   hubble_dashboard.py  → web UI @ http://localhost:8050      │
-                 │     • machine health state   • anomaly score                 │
-                 │     • vibration / temp trends • LEO satellite pass tracking  │
-                 └──────────────────────────────────────────────────────────────┘
+### Architecture Overview
+
+The system consists of five interconnected layers:
+
+1. **Multimodal Sensing:** Collects vibration, acoustic and temperature data from rotating machinery.
+2. **Edge AI Node:** Performs feature extraction, TinyML inference and fault classification on the Silicon Labs EFR32MG24.
+3. **Satellite Gateway:** Receives compact alert frames through UART and manages satellite transmission using Zephyr RTOS and the Hubble SDK.
+4. **LEO Satellite & Cloud:** Enables direct-to-satellite communication and cloud-side packet processing.
+5. **Mission Control & Alerts:** Provides real-time telemetry, machine health monitoring, anomaly classification and satellite pass tracking.
+
+### Data Flow
+
+```text
+┌────────────────────────────────────────────────────────────────────────────────┐
+│                       REMOTE / OFF-GRID SITE (no cellular / Wi-Fi)             │
+│                                                                                │
+│   ┌──────────────┐                                                             │
+│   │ Rotating     │   vibration    ┌─────────────────────────────────────────┐  │
+│   │ machinery    │ ─────────────► │  BOARD 1: Edge AI Sensor Node           │  │
+│   │ (motor/pump/ │   acoustics    │  xG24 Dev Kit (BRD2601B, EFR32MG24)     │  │
+│   │  fan)        │   temperature  │                                         │  │
+│   └──────────────┘                │  6-axis IMU ──(500 Hz)──┐               │  │
+│                                   │  I2S MEMS mic ─(16 kHz)─┼─► 14-feature  │  │
+│                                   │  Temperature ───────────┘   extraction  │  │
+│                                   │                                │        │  │
+│                                   │   5 s ambient calibration      ▼        │  │
+│                                   │   idle / spin-up guards   TFLM autoenc. │  │
+│                                   │   thermal ceilings        (MVP-accel.)  │  │
+│                                   │   persistence filter           │        │  │
+│                                   │                                ▼        │  │
+│                                   │                   pdm_alert_9b_t (9 B)  │  │
+│                                   └───────────────────────────────┬─────────┘  │
+│                                                                   │            │
+│                         12-byte framed UART (115200 8N1)          │            │
+│                         sync header + XOR checksum, DWT timing    ▼            │
+│                                   ┌─────────────────────────────────────────┐  │
+│                                   │  BOARD 2: Satellite Transmitter Gateway │  │
+│                                   │  Wireless Pro Kit (BRD4002A) +          │  │
+│                                   │  BRD4187C radio board (+20 dBm)         │  │
+│                                   │                                         │  │
+│                                   │  Zephyr RTOS + Hubble Network Device SDK│  │
+│                                   │  IRQ-driven UART RX                     │  │
+│                                   │  256-bit encryption (Device Uptime mode)│  │
+│                                   │  Adaptive interval: 20 s nominal /      │  │
+│                                   │                     10 s on active fault│  │
+│                                   └───────────────────────────┬─────────────┘  │
+└───────────────────────────────────────────────────────────────┼────────────────┘
+                                                                │ BLE-band RF uplink
+                                                                ▼
+                                                     ┌──────────────────────────┐
+                                                     │   LEO satellite network  │
+                                                     │   (Hubble Network)       │
+                                                     └────────────┬─────────────┘
+                                                                  │ downlink
+                                                                  ▼
+                                                     ┌──────────────────────────┐
+                                                     │    Hubble Cloud / API    │
+                                                     └────────────┬─────────────┘
+                                                                  │ HTTPS (REST)
+                                                                  ▼
+                  ┌──────────────────────────────────────────────────────────────┐
+                  │  cloud_dashboard/                                            │
+                  │   poll_hubble_9b.py    → polls API, decodes 9-byte frames    │
+                  │   hubble_dashboard.py  → web UI @ http://localhost:8050      │
+                  │     • machine health state   • anomaly score                 │
+                  │     • vibration / temp trends • LEO satellite pass tracking  │
+                  └──────────────────────────────────────────────────────────────┘
 ```
 
 ### Data reduction at a glance
 
-```
+```text
 Raw IMU (500 Hz × 6 axes) + Audio (16 kHz mono)        ~ tens of kB/s
         │  14-feature extraction per window
         ▼
@@ -204,7 +218,7 @@ The 12-byte frame carries the 9-byte alert payload plus framing and verification
 
 ## 5. Repository Layout
 
-```
+```text
 xg24-hubble-satellite-pdm/
 ├── README.md
 ├── .gitignore
@@ -419,7 +433,7 @@ The poller stores incremental state in `.hubble_poller_state.json`, which is git
 
 Consult each upstream license before redistributing derived binaries or SDK-derived sources. A copy of the MIT license text should be added as a `LICENSE` file at the repository root.
 
-```
+```text
 MIT License
 
 Copyright (c) 2026 Sivanesh
@@ -450,5 +464,3 @@ SOFTWARE.
 - **Silicon Labs** for the EFR32MG24 platform, Simplicity Studio/SDK, MVP, and AI/ML tooling
 - **Hubble Network** for the direct-to-satellite connectivity SDK and cloud API
 - The **Zephyr Project** and **TensorFlow Lite for Microcontrollers** communities
-
-
